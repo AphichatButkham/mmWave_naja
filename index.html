@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="th" data-theme="ocean">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="theme-color" content="#1f6aa0" />
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 100 100%27><text y=%27.9em%27 font-size=%2790%27>📡</text></svg>" />
+<script>try{document.documentElement.dataset.theme=localStorage.getItem('radarTheme')||'ocean'}catch(e){}</script>
+<title>Human Radar • S3KM1110 Dashboard</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet" />
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" />
+<link rel="stylesheet" href="style.css" />
+</head>
+<body>
+<div class="app-shell">
+  <div class="ambient ambient-1"></div><div class="ambient ambient-2"></div>
+
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-icon"><i class="fa-solid fa-satellite-dish"></i></div>
+      <div>
+        <div class="brand-kicker">S3KM1110 • 24GHz mmWave</div>
+        <h1>Human Presence Radar</h1>
+        <p>ตรวจจับคนแบบเรียลไทม์ ระยะสูงสุด 8 เมตร</p>
+      </div>
+    </div>
+    <div class="top-actions">
+      <div class="theme-switch" role="group" aria-label="เลือกธีมสี">
+        <button data-t="ocean" title="ฟ้าทะเล" aria-label="ธีมฟ้าทะเล" onclick="setTheme('ocean')"></button>
+        <button data-t="violet" title="ม่วงอินดิโก" aria-label="ธีมม่วงอินดิโก" onclick="setTheme('violet')"></button>
+        <button data-t="green" title="เขียวมิ้นต์" aria-label="ธีมเขียวมิ้นต์" onclick="setTheme('green')"></button>
+      </div>
+      <div class="connection-pill" id="connBadge">
+        <span class="status-dot"></span>
+        <span><small>สถานะอุปกรณ์</small><strong id="connText">ยังไม่เชื่อมต่อ</strong></span>
+      </div>
+      <button id="btnDemo" class="btn btn-ghost" onclick="toggleDemo()"><i class="fa-solid fa-flask"></i> โหมดทดลอง</button>
+      <div class="connect-wrap">
+        <button id="btnConnect" class="btn btn-primary" onclick="onConnectClick(event)"></button>
+        <div class="connect-menu" id="connectMenu">
+          <button onclick="pickConnect('ble')"><i class="fa-brands fa-bluetooth-b"></i><span><b>บลูทูธ</b><small>ไร้สาย (Android / คอมพิวเตอร์)</small></span></button>
+          <button onclick="pickConnect('usb')"><i class="fa-brands fa-usb"></i><span><b>สาย USB</b><small>ต่อสายกับคอมพิวเตอร์</small></span></button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <section class="hero-card" id="hero">
+    <div>
+      <span class="section-tag"><i class="fa-solid fa-tower-broadcast"></i> LIVE OVERVIEW</span>
+      <h2 id="heroTitle">ไม่พบคนในพื้นที่</h2>
+      <p id="heroSub">รอข้อมูลจากเรดาร์ — กดเชื่อมต่อ USB หรือลองโหมดทดลอง</p>
+    </div>
+    <div class="live-indicator paused" id="liveIndicator"><span class="live-dot"></span><span id="liveText">PAUSED</span></div>
+  </section>
+
+  <main class="dashboard-grid">
+    <div class="left-panel">
+      <article class="card radar-card" id="radarCard">
+        <div class="card-header">
+          <div>
+            <span class="section-tag"><i class="fa-solid fa-radar"></i> RADAR VIEW</span>
+            <h3>ตำแหน่งที่ตรวจพบ</h3>
+            <p>จุดแสดงระยะห่างจากเซนเซอร์ (เมตร)</p>
+          </div>
+          <span class="gauge-status" id="presenceBadge">ว่าง</span>
+        </div>
+        <div class="radar-wrap">
+          <svg id="radarSvg" viewBox="0 0 320 208" aria-label="Radar"></svg>
+          <div class="radar-readout"><div><strong id="distValue">--</strong><span>เมตร (Y)</span></div><div class="xz"><span>X <b id="xVal">--</b> ม.</span><span>Z <b id="zVal">--</b> ม.</span></div></div>
+        </div>
+        <div class="disp-row">
+          <div><small>การกระจัด (จากจุดเริ่ม)</small><b id="dispVal">--</b><em id="dispXY">ΔX -- · ΔY --</em></div>
+          <div><small>ระยะทางสะสม</small><b id="pathVal">--</b></div>
+          <div><small>ความเร็ว</small><b id="spdVal">--</b></div>
+          <div><small>ทิศทาง</small><b id="dirVal">--</b></div>
+        </div>
+        <div class="chip-row">
+          <div class="signal-chip" id="chipOt2"><i class="fa-solid fa-plug"></i> OT2 <b id="ot2Val">--</b></div>
+          <div class="signal-chip" id="chipUart"><i class="fa-solid fa-microchip"></i> UART <b id="uartVal">--</b></div>
+          <div class="signal-chip"><i class="fa-solid fa-arrows-left-right"></i> โหมด <b>OT2 หรือ UART</b></div>
+        </div>
+      </article>
+
+      <article class="card zone-card" id="zoneCard">
+        <div class="card-header">
+          <div>
+            <span class="section-tag"><i class="fa-solid fa-crosshairs"></i> DETECTION ZONE</span>
+            <h3>กำหนดโซนตรวจจับ</h3>
+            <p>นับว่า "พบคน" เฉพาะเมื่ออยู่ในช่วงระยะนี้</p>
+          </div>
+          <span class="gauge-status" id="zoneState">ตรงกับบอร์ด</span>
+        </div>
+        <div class="zone-values">
+          <label class="zv"><small>ใกล้สุด</small><div><input type="number" id="zMinNum" min="0.01" max="7.9" step="0.05" onchange="zoneNum('min')" aria-label="ระยะใกล้สุด (เมตร)"><span>ม.</span></div></label>
+          <div class="zv-dash"></div>
+          <label class="zv"><small>ไกลสุด</small><div><input type="number" id="zMaxNum" min="0.1" max="8" step="0.05" onchange="zoneNum('max')" aria-label="ระยะไกลสุด (เมตร)"><span>ม.</span></div></label>
+        </div>
+        <div class="dual">
+          <div class="dual-track"><div class="dual-fill" id="dualFill"></div></div><span class="dual-tip" id="tipMin"></span><span class="dual-tip" id="tipMax"></span>
+          <input type="range" id="zMin" min="1" max="800" step="1" value="1" oninput="zoneInput('min')" aria-label="ระยะใกล้สุด">
+          <input type="range" id="zMax" min="1" max="800" step="1" value="800" oninput="zoneInput('max')" aria-label="ระยะไกลสุด">
+        </div>
+        <div class="dual-scale"><span style="left:0">0</span><span style="left:25%">2</span><span style="left:50%">4</span><span style="left:75%">6</span><span style="left:100%">8 ม.</span></div>
+        <div class="preset-row">
+          <button class="preset" data-min="1" data-max="100" onclick="applyPreset(this)">ใกล้ตัว 0–1 ม.</button>
+          <button class="preset" data-min="30" data-max="300" onclick="applyPreset(this)">ในห้อง 0.3–3 ม.</button>
+          <button class="preset" data-min="30" data-max="500" onclick="applyPreset(this)">ห้องใหญ่ 0.3–5 ม.</button>
+          <button class="preset" data-min="1" data-max="800" onclick="applyPreset(this)">เต็มระยะ 0–8 ม.</button>
+        </div>
+        <div class="zone-actions">
+          <button id="btnSend" class="btn btn-primary" onclick="sendZone()"><i class="fa-solid fa-paper-plane"></i> ส่งค่าไปยังบอร์ด</button>
+          <button class="btn btn-ghost" onclick="revertZone()" title="ย้อนกลับเป็นค่าที่บอร์ดใช้อยู่"><i class="fa-solid fa-rotate-left"></i> ย้อนกลับ</button>
+        </div>
+        <div class="zone-note" id="zoneNote"></div>
+      </article>
+
+      <article class="card summary-card">
+        <div class="card-header">
+          <div>
+            <span class="section-tag"><i class="fa-solid fa-chart-pie"></i> SESSION OVERVIEW</span>
+            <h3>สรุปการใช้งาน</h3>
+            <p>สะสมตั้งแต่เชื่อมต่ออุปกรณ์</p>
+          </div>
+          <button class="btn-icon-reset" onclick="resetStats()" title="รีเซ็ต"><i class="fa-solid fa-rotate-right"></i></button>
+        </div>
+        <div class="summary-grid">
+          <div class="summary-item"><span class="summary-icon orange-bg"><i class="fa-solid fa-person-walking"></i></span><div class="summary-text"><small>ตรวจพบคน</small><div><strong id="stCount">0</strong><span>ครั้ง</span></div></div></div>
+          <div class="summary-item"><span class="summary-icon green-bg"><i class="fa-solid fa-hourglass-half"></i></span><div class="summary-text"><small>เวลาที่มีคน</small><div><strong id="stPresent">00:00</strong></div></div></div>
+          <div class="summary-item"><span class="summary-icon blue-bg"><i class="fa-solid fa-ruler"></i></span><div class="summary-text"><small>ใกล้สุด</small><div><strong id="stMin">--</strong><span>ม.</span></div></div></div>
+          <div class="summary-item"><span class="summary-icon purple-bg"><i class="fa-solid fa-stopwatch"></i></span><div class="summary-text"><small>เวลาเชื่อมต่อ</small><div><strong id="stUp">00:00:00</strong></div></div></div>
+        </div>
+      </article>
+    </div>
+
+    <div class="right-panel">
+      <article class="card chart-card">
+        <div class="card-header">
+          <div>
+            <span class="section-tag"><i class="fa-solid fa-chart-line"></i> TREND ANALYTICS</span>
+            <h3>ระยะย้อนหลัง</h3>
+            <p>60 ค่าล่าสุด · ช่องว่าง = ไม่พบคน</p>
+          </div>
+          <div class="chart-badge idle" id="chartBadge"><i class="fa-solid fa-signal"></i> Idle</div>
+        </div>
+        <div class="chart-wrap">
+          <canvas id="trendChart"></canvas>
+          <div class="chart-empty" id="chartEmpty"><i class="fa-solid fa-chart-line"></i><span>รอข้อมูลจากเรดาร์</span></div>
+        </div>
+      </article>
+
+      <article class="card log-card">
+        <div class="card-header">
+          <div>
+            <span class="section-tag"><i class="fa-solid fa-list-check"></i> EVENT LOG</span>
+            <h3>เหตุการณ์ล่าสุด</h3>
+            <p>บันทึกเมื่อสถานะเปลี่ยน · เปิดสวิตช์เพื่อให้มีเสียงแจ้งเตือน</p>
+          </div>
+          <label class="switch" title="เสียงแจ้งเตือนเมื่อพบคน"><input type="checkbox" id="soundToggle" onchange="toggleSound()" aria-label="เสียงแจ้งเตือน"><span class="switch-slider"></span></label>
+        </div>
+        <ul class="log-list" id="logList"><li class="log-empty">ยังไม่มีเหตุการณ์</li></ul>
+      </article>
+
+      <article class="card spec-card">
+        <div class="card-header">
+          <div>
+            <span class="section-tag"><i class="fa-solid fa-sliders"></i> DEVICE SETTINGS</span>
+            <h3>ค่าที่ตั้งไว้ในบอร์ด</h3>
+            <p>ค่าที่บอร์ด ESP32-C3 ใช้อยู่</p>
+          </div>
+        </div>
+        <div class="spec-grid">
+          <div class="spec"><small>โซนตรวจจับ</small><strong id="specZone">0.01–8.00 ม.</strong></div>
+          <div class="spec"><small>ยืนยันก่อนแจ้ง</small><strong>0.5 วินาที</strong></div>
+          <div class="spec"><small>ค้างสถานะ</small><strong>1 วินาที</strong></div>
+          <div class="spec"><small>Baud rate</small><strong>115200</strong></div>
+        </div>
+      </article>
+    </div>
+  </main>
+
+  <footer class="foot"><span>Human Radar • S3KM1110 + ESP32-C3</span><span>ตรวจจับ 0.01–8 เมตร · รับข้อมูลผ่านบลูทูธหรือสาย USB</span></footer>
+
+  <div id="toast" class="toast"><i class="fa-solid fa-circle-check"></i><span class="toast-message"></span></div>
+</div>
+<script src="app.js"></script>
+</body>
+</html>
